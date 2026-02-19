@@ -593,16 +593,38 @@ WHITE = '#ffffff'
 LGREY = '#b0b0b0'
 MGREY = '#6e6e6e'
 
-# ─── LOAD ARTIFACTS ───────────────────────────────────────────────────────────
+# ─── AUTO-TRAIN IF ARTIFACTS MISSING (Streamlit Cloud compatible) ─────────────
+import os, subprocess, sys
+
 @st.cache_resource
 def load_artifacts():
     with open('models/artifacts.pkl', 'rb') as f:
         return pickle.load(f)
 
+if not os.path.exists('models/artifacts.pkl'):
+    with st.spinner("⚙️ First-time setup: Training models... This takes ~3–5 minutes. Please wait."):
+        import ssl
+        try:
+            ssl._create_default_https_context = ssl._create_unverified_context
+        except AttributeError:
+            pass
+        import nltk
+        nltk.download('stopwords', quiet=True)
+        os.makedirs('models', exist_ok=True)
+        result = subprocess.run(
+            [sys.executable, 'train_model.py'],
+            capture_output=True, text=True
+        )
+        if result.returncode != 0:
+            st.error(f"❌ Training failed:\n```\n{result.stderr[-2000:]}\n```")
+            st.stop()
+        st.success("✅ Models trained successfully! Loading dashboard...")
+        st.rerun()
+
 try:
     A = load_artifacts()
-except FileNotFoundError:
-    st.error("⚠️ Run `python3 train_model.py` first to generate models/artifacts.pkl")
+except Exception as e:
+    st.error(f"❌ Could not load models: {e}")
     st.stop()
 
 # ─── NORMALIZE COLUMNS ───────────────────────────────────────────────────────
